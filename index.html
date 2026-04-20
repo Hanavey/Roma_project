@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>ОГЭ Информатика - Генератор вариантов</title>
+    <style>
+        :root { --primary: #2c3e50; --accent: #27ae60; --bg: #f0f2f5; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); padding: 20px; }
+        .container { max-width: 900px; margin: 0 auto; }
+
+        .controls { display: flex; justify-content: center; gap: 10px; margin-bottom: 20px; }
+
+        .card { background: white; padding: 25px; border-radius: 12px; margin-bottom: 20px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        .task-text { background: #f8f9fa; padding: 15px; border-left: 4px solid #3498db; margin: 15px 0; white-space: pre-line; }
+
+        .file-link { display: inline-block; background: #ebf5ff; color: #007bff; padding: 8px 15px; text-decoration: none; border-radius: 5px; font-weight: bold; margin-bottom: 10px; border: 1px solid #b3d7ff; }
+
+        .hidden { display: none; }
+        .result-section { background: #fffde7; padding: 15px; border-radius: 8px; margin-top: 15px; border: 1px solid #fff59d; }
+
+        .btn { padding: 12px 25px; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; transition: 0.3s; }
+        .btn-refresh { background: #3498db; color: white; }
+        .btn-finish { background: var(--primary); color: white; display: block; margin: 20px auto; }
+        .btn:hover { opacity: 0.9; transform: translateY(-1px); }
+
+        input[type="text"] { width: 100%; padding: 12px; box-sizing: border-box; border: 2px solid #ddd; border-radius: 6px; }
+        .score-display { font-size: 2em; text-align: center; color: var(--accent); font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1 style="text-align: center;">Генератор варианта ОГЭ</h1>
+
+    <div class="controls">
+        <button class="btn btn-refresh" onclick="location.reload()">🔄 Новый вариант</button>
+    </div>
+
+    <div id="exam-container">Загрузка заданий...</div>
+
+    <button id="finishBtn" class="btn btn-finish" onclick="finishExam()">Завершить работу</button>
+
+    <div id="finalResult" class="card hidden">
+        <div class="score-display">Итого: <span id="totalPoints">0</span> баллов</div>
+        <p style="text-align: center;">Сверьте вторую часть и введите баллы.</p>
+    </div>
+</div>
+
+<script>
+    let allTasks = [];
+    let currentVariant = [];
+
+    async function init() {
+        try {
+            const response = await fetch('tasks.json');
+            allTasks = await response.json();
+            generateVariant();
+        } catch (e) {
+            document.getElementById('exam-container').innerText = "Ошибка загрузки tasks.json";
+        }
+    }
+
+    function generateVariant() {
+        currentVariant = [];
+        // Определяем, какие номера заданий должны быть в тесте (например, с 1 по 15)
+        const categories = [...new Set(allTasks.map(t => t.category))].sort((a,b) => a - b);
+
+        categories.forEach(cat => {
+            // Фильтруем все задачи этой категории
+            const tasksInCategory = allTasks.filter(t => t.category === cat);
+            // Берем одну случайную
+            const randomTask = tasksInCategory[Math.floor(Math.random() * tasksInCategory.length)];
+            currentVariant.push(randomTask);
+        });
+
+        renderVariant();
+    }
+
+    function renderVariant() {
+        const container = document.getElementById('exam-container');
+        container.innerHTML = '';
+
+        currentVariant.forEach((task, index) => {
+            const div = document.createElement('div');
+            div.className = 'card';
+
+            // Проверка на наличие прикрепленного файла
+            let fileHtml = task.file ? `<a href="files/${task.file}" class="file-link" download>📎 Скачать файл</a>` : '';
+
+            // НОВОЕ: Проверка на наличие картинки
+            let imageHtml = task.image ? `<div style="text-align: center; margin: 15px 0;"><img src="images/${task.image}" alt="Схема к заданию" style="max-width: 100%; border-radius: 8px; border: 1px solid #ddd;"></div>` : '';
+
+            let inputArea = task.type === 'auto'
+                ? `<input type="text" placeholder="Ответ..." class="user-answer" data-index="${index}">`
+                : `<span style="color:#7f8c8d; font-style:italic;">Выполните на ПК.</span>`;
+
+            // НОВОЕ: Добавляем ${imageHtml} после текста задания
+            div.innerHTML = `
+                <h3>Задание №${task.category}</h3>
+                <div style="font-size: 0.8em; color: #666; margin-bottom: 5px;">Раздел ФИПИ: ${task.fipi}</div>
+                <div class="task-text">${task.text}</div>
+                ${imageHtml}
+                ${fileHtml}
+                <div class="input-area">${inputArea}</div>
+                <div id="result-${index}" class="result-section hidden">
+                    <p class="feedback"></p>
+                    ${task.type === 'manual' ? `
+                        <hr>
+                        <strong>Критерии:</strong><br>${task.criteria}<br>
+                        Балл (0-${task.maxPoints}): <input type="number" min="0" max="${task.maxPoints}"
+                        class="manual-score" data-index="${index}" oninput="recalculateTotal()" value="0">
+                    ` : `
+                        <hr>
+                        <strong>Ответ:</strong> ${task.answer}
+                        <div style="margin-top: 10px; padding: 10px; background: #e8f5e9; border-radius: 5px;">
+                            <strong>Решение:</strong><br>
+                            ${task.solution || "Решение не добавлено."}
+                        </div>
+                    `}
+                </div>
+            `;
+            container.appendChild(div);
+        });
+    }
+
+    function finishExam() {
+        currentVariant.forEach((task, index) => {
+            const resDiv = document.getElementById(`result-${index}`);
+            const fb = resDiv.querySelector('.feedback');
+
+            if (task.type === 'auto') {
+                const val = document.querySelector(`.user-answer[data-index="${index}"]`).value.trim();
+                if (val.toLowerCase() === task.answer.toLowerCase()) {
+                    fb.innerHTML = "✅ Верно"; fb.style.color = "green";
+                } else {
+                    fb.innerHTML = "❌ Ошибка"; fb.style.color = "red";
+                }
+            }
+            resDiv.classList.remove('hidden');
+        });
+        document.getElementById('finalResult').classList.remove('hidden');
+        document.getElementById('finishBtn').style.display = 'none';
+        recalculateTotal();
+    }
+
+    function recalculateTotal() {
+        let total = 0;
+        currentVariant.forEach((task, index) => {
+            if (task.type === 'auto') {
+                const val = document.querySelector(`.user-answer[data-index="${index}"]`).value.trim();
+                if (val.toLowerCase() === task.answer.toLowerCase()) total += 1;
+            }
+        });
+        document.querySelectorAll('.manual-score').forEach(i => total += parseInt(i.value) || 0);
+        document.getElementById('totalPoints').innerText = total;
+    }
+
+    init();
+</script>
+
+</body>
+</html>
