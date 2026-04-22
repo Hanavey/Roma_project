@@ -88,7 +88,20 @@
             let fileHtml = task.file ? `<a href="files/${task.file}" class="file-link" download>📎 Скачать файл</a>` : '';
 
             // НОВОЕ: Проверка на наличие картинки
-            let imageHtml = task.image ? `<div style="text-align: center; margin: 15px 0;"><img src="images/${task.image}" alt="Схема к заданию" style="max-width: 100%; border-radius: 8px; border: 1px solid #ddd;"></div>` : '';
+            // НОВОЕ: Универсальная обработка одной или нескольких картинок
+            let imageHtml = '';
+            // Превращаем значение в массив, если это строка, или оставляем массивом
+            const images = Array.isArray(task.image) ? task.image : (task.image ? [task.image] : []);
+
+            images.forEach(imgName => {
+                if (imgName) {
+                    imageHtml += `
+                        <div style="text-align: center; margin: 15px 0;">
+                            <img src="images/${imgName}" alt="Схема к заданию"
+                                 style="max-width: 100%; border-radius: 8px; border: 1px solid #ddd;">
+                        </div>`;
+                }
+            });
 
             let inputArea = task.type === 'auto'
                 ? `<input type="text" placeholder="Ответ..." class="user-answer" data-index="${index}">`
@@ -147,12 +160,24 @@
         let total = 0;
         currentVariant.forEach((task, index) => {
             if (task.type === 'auto') {
-                const val = document.querySelector(`.user-answer[data-index="${index}"]`).value.trim();
-                if (val.toLowerCase() === task.answer.toLowerCase()) total += 1;
+                const input = document.querySelector(`.user-answer[data-index="${index}"]`);
+                if (input) {
+                    const val = input.value.trim();
+                    if (val.toLowerCase() === task.answer.toLowerCase()) total += 1;
+                }
             }
         });
+
         document.querySelectorAll('.manual-score').forEach(i => total += parseInt(i.value) || 0);
-        document.getElementById('totalPoints').innerText = total;
+
+        // Рассчет оценки
+        let grade = '';
+        if (total <= 4) grade = ' (Оценка: 2)';
+        else if (total <= 10) grade = ' (Оценка: 3)';
+        else if (total <= 15) grade = ' (Оценка: 4)';
+        else grade = ' (Оценка: 5)';
+
+        document.getElementById('totalPoints').innerText = total + grade;
     }
 
     init();
